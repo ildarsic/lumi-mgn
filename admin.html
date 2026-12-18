@@ -45,8 +45,11 @@ async function render(){
  for(const value of [a.day.split('-').reverse().join('.'),a.hour+':00 – '+(a.hour+a.hours)+':00',rooms[a.room],gear[a.gear],money(a.total)]){const span=document.createElement('span');span.textContent=value;row.append(span)}
  const tools=document.createElement('div');tools.className='actions';tools.innerHTML='<button>Изменить</button><button class="danger">Удалить</button>';tools.firstChild.onclick=()=>edit(a);
  tools.lastChild.onclick=async()=>{if(!confirm('Удалить аренду зала «'+rooms[a.room]+'» на '+a.day+' в '+a.hour+':00?'))return;
- try{if(local)await api('DELETE',a.id);else localStorage.setItem(key,JSON.stringify(read().filter(b=>b.id!==a.id)));$('msg').textContent='Аренда удалена';render()}catch(e){$('msg').textContent=e.message}};
- row.append(tools);$('rows').append(row)
+ try{if(local){await api('DELETE',a.id);localStorage.removeItem('lumi-contact-'+a.id)}else localStorage.setItem(key,JSON.stringify(read().filter(b=>b.id!==a.id)));$('msg').textContent='Аренда удалена';render()}catch(e){$('msg').textContent=e.message}};
+ row.append(tools);
+ const info=a.details||(local?JSON.parse(localStorage.getItem('lumi-contact-'+a.id)||'null'):null);
+ if(info){const sub=document.createElement('div');sub.style.cssText='grid-column:1/-1;color:#78402f;overflow-wrap:anywhere';sub.textContent=[info.event,info.name,info.phone,info.email].join(' · ');row.append(sub)}
+ $('rows').append(row)
  }
  }catch(e){$('msg').textContent='Не удалось загрузить расписание. '+e.message}
 }
@@ -60,7 +63,7 @@ form.onsubmit=async e=>{
  else{
  const rows=read().filter(b=>b.id!==editing);
  if(rows.some(b=>a.day===b.day&&(a.room===b.room||(a.gear&&a.gear===b.gear))&&a.hour<b.hour+b.hours&&b.hour<a.hour+a.hours))throw Error('Зал или оборудование уже заняты.');
- rows.push({...a,id:editing||Date.now()});localStorage.setItem(key,JSON.stringify(rows))
+ rows.push({...read().find(x=>x.id===editing),...a,id:editing||Date.now()});localStorage.setItem(key,JSON.stringify(rows))
  }
  $('modal').close();$('msg').textContent=editing?'Изменения сохранены':'Аренда добавлена';reset()
  }catch(err){$('error').textContent=err.message}finally{$('save').disabled=false}
