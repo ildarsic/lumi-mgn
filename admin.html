@@ -1,0 +1,70 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Расписание · LUMI</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ef;color:#302921;font:15px Arial}header{background:#282b24;color:white}header>div,main{max-width:1180px;margin:auto;padding:22px 4%}header>div,.row,.tools,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}a{color:inherit;text-decoration:none}.logo{letter-spacing:4px;font:bold 24px Georgia}.logo b{color:#ebab80}header span{font-size:13px;color:#e3ddcf}main{padding-top:48px}h1,h2{font:normal clamp(32px,5vw,56px) Georgia;letter-spacing:-.04em;margin:0}h2{font-size:30px}small{color:#85523e;letter-spacing:2px;font:bold 11px Arial}button,input,select{font:inherit;padding:12px;border:1px solid #dcd7ce;border-radius:9px;background:white;color:inherit;max-width:100%}button{cursor:pointer}button:hover{border-color:#934628}.primary{background:#873e28;color:white;border:0;padding:15px 22px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin:26px 0}.stats div{padding:24px;border-radius:16px;background:#ebe6db}.stats div:last-child{background:#37483c;color:white}.stats b{font:32px Georgia;display:block;margin-top:12px}.tools{justify-content:flex-start;margin:22px 0}.panel{background:white;border-radius:16px;overflow:hidden}.entry{display:grid;grid-template-columns:1.1fr 1.2fr 1fr 1.2fr 1fr auto;align-items:center;gap:12px;padding:20px;border-bottom:1px solid #eee9e0}.labels{background:#e8e4da;font-size:13px}.entry button{padding:9px;font-size:13px}.danger{color:#963922}.empty{text-align:center;padding:45px 10px}.empty p,#note{color:#635f55;line-height:1.6}.actions{justify-content:flex-start;gap:5px}dialog{border:none;border-radius:18px;padding:26px;width:min(460px,94vw);color:inherit}dialog::backdrop{background:#17181199}form{display:grid;gap:14px}label{display:grid;gap:6px;min-width:0}#error{color:#963922}#total{font:24px Georgia}#msg{color:#34523a}#msg:empty,#error:empty{display:none}.entry strong{color:#82442d}
+@media(max-width:900px){.entry{grid-template-columns:1fr 1fr}.labels{display:none}.actions{grid-column:1/-1}.stats div{padding:14px}.stats b{font-size:23px}.stats{gap:7px}.tools>*{flex:auto;min-width:0}}
+@media(max-width:530px){.stats{grid-template-columns:1fr 1fr}.stats div:last-child{grid-column:1/-1}.stats b{font-size:21px}main{padding-top:28px}header span{order:3;width:100%}}
+</style>
+<header><div><a class="logo" href="index.html">LUMI<b>.</b></a><span id="source"></span><a href="studios.html#rent">← К залам</a></div></header>
+<main><small>УПРАВЛЕНИЕ СТУДИЕЙ</small><div class="row"><h1>Расписание аренды</h1><button class="primary" id="add">＋ Новая аренда</button></div>
+<div class="stats"><div>Записей<b id="count">0</b></div><div>Часов аренды<b id="duration">0</b></div><div>Сумма по записям<b id="amount">0 ₽</b></div></div>
+<div class="tools"><input type="date" id="dateFilter" aria-label="Дата"><button id="today">Сегодня</button><select id="filter" aria-label="Фильтр залов"><option value="">Все залы</option></select><button id="reset">Сбросить</button><button id="reload">Обновить ↻</button></div>
+<p role="status" id="msg"></p><section class="panel"><div class="entry labels"><span>Дата</span><span>Время</span><span>Зал</span><span>Оборудование</span><span>Сумма</span><span>Действия</span></div><div id="rows"></div></section><p id="note"></p></main>
+<dialog id="modal"><form id="editor"><h2 id="heading"></h2><label>Зал<select name="room"></select></label><label>Дата<input type="date" name="day" required></label><div class="row"><label>Начало<select name="hour"></select></label><label>Длительность<select name="hours"><option value="1">1 час</option><option value="2">2 часа</option><option value="3">3 часа</option><option value="4">4 часа</option></select></label></div><label>Оборудование<select name="gear"></select></label><div id="total"></div><div id="error" role="alert"></div><div class="row"><button type="button" id="cancel">Отмена</button><button class="primary" id="save">Сохранить</button></div></form></dialog>
+<script>
+const $=id=>document.getElementById(id),local=location.origin==='http://127.0.0.1:3197',key='lumi-plan-v1',form=$('editor'),f=form.elements;
+const rooms=['','Светлый','Лофт','Классика'],gear=['Без оборудования','Проектор','Вентилятор','Дым-машина'],rates=[0,1800,2000,2200],extras=[0,500,200,400];
+const money=n=>n.toLocaleString('ru-RU')+' ₽',day=n=>{const t=new Date();t.setDate(t.getDate()+n);return new Date(+t-t.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const read=()=>JSON.parse(localStorage.getItem(key)||'[]');
+let editing=null,seq=0;
+$('source').textContent=local?'● Локальная база SQLite':'● План в браузере';
+$('note').textContent=local?'Записи сохраняются в базе LUMI на этом компьютере. Суммы показаны с учётом фильтров.':'Записи доступны только в этом браузере. Они не передаются в студию. Для работы с SQLite запустите START.cmd из архива.';
+rooms.forEach((v,i)=>{if(i){f.room.add(new Option(v+' · '+money(rates[i])+'/ч',i));$('filter').add(new Option(v,i))}});
+gear.forEach((v,i)=>f.gear.add(new Option(v+(i?' · '+money(extras[i])+'/ч':''),i)));
+for(let i=10;i<21;i++)f.hour.add(new Option(i+':00',i));
+async function api(method,id,body){
+ const res=await fetch('/api/rentals'+(id?'/'+id:''),{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const obj=await res.json();if(!res.ok)throw Error(obj.error);return obj
+}
+function values(){const a=Object.fromEntries(new FormData(form));for(const k of ['room','gear','hour','hours'])a[k]=Number(a[k]);a.total=(rates[a.room]+extras[a.gear])*a.hours;return a}
+function price(){$('total').textContent='Итого '+money(values().total);$('error').textContent=''}
+function edit(a){
+ editing=a?.id||null;$('heading').textContent=editing?'Изменить аренду':'Новая аренда';
+ f.day.min=day(0);f.day.value=a?.day||$('dateFilter').value||day(1);f.room.value=a?.room||$('filter').value||1;
+ f.hour.value=a?.hour||10;f.hours.value=a?.hours||1;f.gear.value=a?.gear||0;price();$('modal').showModal()
+}
+async function render(){
+ const token=++seq;
+ try{
+ const all=local?await api('GET'):read();if(token!==seq)return;
+ const list=all.filter(a=>(!$('dateFilter').value||a.day===$('dateFilter').value)&&(!$('filter').value||a.room===+$('filter').value)).sort((a,b)=>a.day.localeCompare(b.day)||a.hour-b.hour);
+ $('count').textContent=list.length;$('duration').textContent=list.reduce((s,r)=>s+r.hours,0);$('amount').textContent=money(list.reduce((s,r)=>s+r.total,0));
+ $('rows').replaceChildren();
+ if(!list.length)$('rows').innerHTML='<div class="empty"><h2>Записей нет</h2><p>'+(all.length?'Попробуйте другую дату или сбросьте фильтры.':'Нажмите «Новая аренда», чтобы выбрать зал и время.')+'</p></div>';
+ for(const a of list){
+ const row=document.createElement('div');row.className='entry';
+ for(const value of [a.day.split('-').reverse().join('.'),a.hour+':00 – '+(a.hour+a.hours)+':00',rooms[a.room],gear[a.gear],money(a.total)]){const span=document.createElement('span');span.textContent=value;row.append(span)}
+ const tools=document.createElement('div');tools.className='actions';tools.innerHTML='<button>Изменить</button><button class="danger">Удалить</button>';tools.firstChild.onclick=()=>edit(a);
+ tools.lastChild.onclick=async()=>{if(!confirm('Удалить аренду зала «'+rooms[a.room]+'» на '+a.day+' в '+a.hour+':00?'))return;
+ try{if(local)await api('DELETE',a.id);else localStorage.setItem(key,JSON.stringify(read().filter(b=>b.id!==a.id)));$('msg').textContent='Аренда удалена';render()}catch(e){$('msg').textContent=e.message}};
+ row.append(tools);$('rows').append(row)
+ }
+ }catch(e){$('msg').textContent='Не удалось загрузить расписание. '+e.message}
+}
+form.onchange=price;
+form.onsubmit=async e=>{
+ e.preventDefault();const a=values();$('save').disabled=true;
+ try{
+ if(a.hour+a.hours>21)throw Error('Аренда должна завершиться до 21:00 включительно.');
+ if(new Date(a.day+'T'+a.hour+':00')<=new Date())throw Error('Выберите будущее время.');
+ if(local)await api(editing?'PATCH':'POST',editing,a);
+ else{
+ const rows=read().filter(b=>b.id!==editing);
+ if(rows.some(b=>a.day===b.day&&(a.room===b.room||(a.gear&&a.gear===b.gear))&&a.hour<b.hour+b.hours&&b.hour<a.hour+a.hours))throw Error('Зал или оборудование уже заняты.');
+ rows.push({...a,id:editing||Date.now()});localStorage.setItem(key,JSON.stringify(rows))
+ }
+ $('modal').close();$('msg').textContent=editing?'Изменения сохранены':'Аренда добавлена';reset()
+ }catch(err){$('error').textContent=err.message}finally{$('save').disabled=false}
+};
+function reset(){$('dateFilter').value='';$('filter').value='';render()}
+$('add').onclick=()=>edit();$('cancel').onclick=()=>$('modal').close();$('today').onclick=()=>{$('dateFilter').value=day(0);render()};$('filter').onchange=$('dateFilter').onchange=render;$('reset').onclick=reset;$('reload').onclick=render;window.addEventListener('pageshow',render);window.addEventListener('storage',render);
+</script></html>
